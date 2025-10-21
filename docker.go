@@ -36,12 +36,17 @@ func NewDockerManager() (*DockerManager, error) {
 func (d *DockerManager) LaunchContainer(imageName string, width, height int) (string, error) {
 	ctx := context.Background()
 
-	reader, err := d.client.ImagePull(ctx, imageName, image.PullOptions{})
+	// Check if image exists locally first
+	_, _, err := d.client.ImageInspectWithRaw(ctx, imageName)
 	if err != nil {
-		return "", fmt.Errorf("failed to pull image: %w", err)
+		// Image not found locally, try to pull it
+		reader, err := d.client.ImagePull(ctx, imageName, image.PullOptions{})
+		if err != nil {
+			return "", fmt.Errorf("failed to pull image: %w", err)
+		}
+		defer reader.Close()
+		io.Copy(io.Discard, reader)
 	}
-	defer reader.Close()
-	io.Copy(io.Discard, reader)
 
 	config := &container.Config{
 		Image:        imageName,
@@ -115,17 +120,17 @@ func (d *DockerManager) ListContainers() ([]string, []string, error) {
 	var result []string
 	var ids []string
 	for _, c := range containers {
+		// Only include containers that have a session multiplexer attached
+		if !vtMap[c.ID] {
+			continue
+		}
+
 		name := c.Names[0]
 		if len(name) > 0 && name[0] == '/' {
 			name = name[1:]
 		}
 
-		vtIndicator := ""
-		if vtMap[c.ID] {
-			vtIndicator = " [VT]"
-		}
-
-		result = append(result, fmt.Sprintf("%s (%s)%s", name, c.ID[:12], vtIndicator))
+		result = append(result, fmt.Sprintf("%s (%s)", name, c.ID[:12]))
 		ids = append(ids, c.ID)
 	}
 	return result, ids, nil

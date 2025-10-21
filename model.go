@@ -105,6 +105,11 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.KeyMsg:
 		switch m.state {
 		case stateMenu:
+			// Handle error dismissal first
+			if m.err != nil {
+				m.err = nil
+				return m, nil
+			}
 			switch msg.String() {
 			case "q", "ctrl+c":
 				return m, tea.Quit
